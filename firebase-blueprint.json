@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "Incident": {
+      "title": "Incident",
+      "description": "A political or security incident in the region.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "format": "date-time" },
+        "location": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "type": { "type": "string", "enum": ["Violence", "Military Movement", "Border Tension", "Cyber Attack", "Strategic Sabotage", "Protest", "Arrest", "Intimidation", "Rally"] },
+        "fatalities": { "type": "integer" },
+        "injuries": { "type": "integer" },
+        "description": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "severity": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "location", "latitude", "longitude", "type", "description", "verified", "severity"]
+    },
+    "PEPCandidate": {
+      "title": "PEPCandidate",
+      "description": "A Politically Exposed Person (PEP) or candidate being monitored.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "constituency": { "type": "string" },
+        "party": { "type": "string" },
+        "category": { "type": "string", "enum": ["Executive", "Legislative", "Local Gov", "Security", "Judiciary", "Special Interest", "Legislative Assembly", "Military Command", "Intelligence Services"] },
+        "sentimentScore": { "type": "number" },
+        "projectedVoteShare": { "type": "number" },
+        "mentions": { "type": "integer" },
+        "country": { "type": "string" },
+        "intelligenceDossier": { "type": "string" },
+        "rank": { "type": "string" },
+        "clearance": { "type": "string" },
+        "influenceIndex": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "constituency", "party", "category", "sentimentScore", "mentions"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A message in a stored conversation with the AI Analyst.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "timestamp"]
+    },
+    "UserMetadata": {
+      "title": "UserMetadata",
+      "description": "Metadata for application users, including super user status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "isSuperUser": { "type": "boolean" },
+        "accessCodeUsed": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email"]
+    },
+    "SitRep": {
+      "title": "SitRep",
+      "description": "Strategic Intelligence Situation Report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "query": { "type": "string" },
+        "report": { "type": "object" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "query", "report", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/incidents/{incidentId}": {
+      "schema": "Incident",
+      "description": "Collection of security and political incidents."
+    },
+    "/pep_profiles/{profileId}": {
+      "schema": "PEPCandidate",
+      "description": "Collection of monitored PEPs and profiles."
+    },
+    "/chats/{chatId}": {
+      "schema": "ChatMessage",
+      "description": "Stored chat history for intelligence synthesis."
+    },
+    "/users/{userId}": {
+      "schema": "UserMetadata",
+      "description": "User profiles and permissions."
+    },
+    "/sitreps/{reportId}": {
+      "schema": "SitRep",
+      "description": "Analyzed intelligence reports."
+    }
+  }
+}

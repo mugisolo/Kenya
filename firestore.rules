@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (isEmailVerified() && request.auth.token.email.endsWith('.gov.rw')) ||
+        request.auth.token.email == 'mugisolo@gmail.com' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isSuperUser == true
+      );
+    }
+
+    // --- Entity Validations ---
+
+    function isValidIncident(data) {
+      return data.keys().hasAll(['date', 'location', 'latitude', 'longitude', 'type', 'description', 'verified', 'severity']) &&
+             data.keys().size() >= 8 && data.keys().size() <= 12 &&
+             data.date is string &&
+             data.location is string && data.location.size() <= 200 &&
+             data.latitude is number &&
+             data.longitude is number &&
+             data.type in ['Violence', 'Military Movement', 'Border Tension', 'Cyber Attack', 'Strategic Sabotage', 'Protest', 'Arrest', 'Intimidation', 'Rally'] &&
+             data.description is string && data.description.size() <= 10000 &&
+             data.verified is bool &&
+             data.severity in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+    }
+
+    function isValidPEPProfile(data) {
+      return data.keys().hasAll(['name', 'constituency', 'party', 'category', 'sentimentScore', 'mentions']) &&
+             data.keys().size() >= 6 && data.keys().size() <= 15 &&
+             data.name is string && data.name.size() <= 200 &&
+             data.constituency is string &&
+             data.party is string &&
+             data.category in ['Executive', 'Legislative', 'Local Gov', 'Security', 'Judiciary', 'Special Interest', 'Legislative Assembly', 'Military Command', 'Intelligence Services'] &&
+             data.sentimentScore is number &&
+             data.mentions is number &&
+             (data.get('country', 'Rwanda') is string);
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['userId', 'role', 'text', 'timestamp']) &&
+             data.keys().size() == 4 &&
+             data.userId == request.auth.uid &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() <= 10000 &&
+             (data.timestamp is string || data.timestamp is timestamp);
+    }
+
+    function isValidUserMetadata(data) {
+      return data.keys().hasAll(['userId', 'email']) &&
+             data.userId == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             (
+               data.get('isSuperUser', false) == false || 
+               isAdmin() || 
+               data.get('accessCodeUsed', '') == 'mugisolo kigali_756'
+             );
+    }
+
+    function isValidSitRep(data) {
+      return data.keys().hasAll(['userId', 'query', 'report', 'timestamp']) &&
+             data.keys().size() == 4 &&
+             data.userId == request.auth.uid &&
+             data.query is string && data.query.size() <= 1000 &&
+             data.report is map &&
+             (data.timestamp is string || data.timestamp is timestamp);
+    }
+
+    // --- Collections ---
+
+    match /incidents/{incidentId} {
+      allow read: if isSignedIn();
+      allow create: if isValidId(incidentId) && isAdmin() && isValidIncident(incoming());
+      allow update: if isValidId(incidentId) && isAdmin() && isValidIncident(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasAny(['date', 'location', 'latitude', 'longitude', 'type', 'description', 'verified', 'fatalities', 'injuries', 'severity', 'updatedAt']);
+      allow delete: if isValidId(incidentId) && isAdmin();
+    }
+
+    match /pep_profiles/{profileId} {
+      allow read: if isSignedIn();
+      allow create: if isValidId(profileId) && isAdmin() && isValidPEPProfile(incoming());
+      allow update: if isValidId(profileId) && isAdmin() && isValidPEPProfile(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasAny(['name', 'constituency', 'party', 'category', 'sentimentScore', 'projectedVoteShare', 'mentions', 'intelligenceDossier', 'updatedAt', 'rank', 'clearance', 'influenceIndex']);
+      allow delete: if isValidId(profileId) && isAdmin();
+    }
+
+    match /chats/{chatId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isValidId(chatId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(chatId) && isSignedIn() && isValidChatMessage(incoming());
+      allow update: if false; 
+      allow delete: if isValidId(chatId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isValidId(userId) && isSignedIn() && request.auth.uid == userId && isValidUserMetadata(incoming());
+      allow update: if isValidId(userId) && isSignedIn() && request.auth.uid == userId && isValidUserMetadata(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt', 'accessCodeUsed', 'isSuperUser']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /sitreps/{reportId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isValidId(reportId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() && isValidSitRep(incoming());
+      allow delete: if isValidId(reportId) && isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /test/connection {
+      allow read: if isSignedIn();
+    }
+  }
+}
